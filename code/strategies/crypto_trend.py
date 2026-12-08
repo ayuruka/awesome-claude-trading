@@ -14,8 +14,8 @@ def main():
     p = base_args(__doc__.splitlines()[1], ["BTC-USD", "ETH-USD"], start="2017-01-01")
     p.add_argument("--ma", type=int, default=50)
     p.add_argument("--target-vol", type=float, default=0.40)
+    p.set_defaults(cost_bps=20.0)                               # crypto: wider default cost
     a = p.parse_args()
-    a.cost_bps = a.cost_bps if a.cost_bps != 10.0 else 20.0     # crypto: wider default cost
     px = load_prices(a.tickers, a.start, a.end, a.synthetic)
     r = px.pct_change()
     on = (px > px.rolling(a.ma).mean()).astype(float)

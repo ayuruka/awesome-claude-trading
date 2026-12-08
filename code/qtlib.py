@@ -8,8 +8,11 @@ One file, three jobs:
 
 Rules this file enforces so your backtest does not lie to you:
   * Signals computed on day t are traded at the close of day t+1 (no look-ahead).
+    You need the close of day t to compute the signal, so you cannot also fill at it.
   * Every change in weight pays a cost (default 10 bps per unit of turnover).
   * Results are printed for the full sample AND the last 30% (a hold-out you did not tune on).
+  * Stats are annualised with 252 days for markets that close at weekends, 365 for
+    7-day markets such as crypto (detected from the dates).
 
 Made by @RitOnchain  ->  https://x.com/RitOnchain
 Learn the maths      ->  https://hft.md   |   Claude Code tools -> https://quants.md
@@ -79,12 +82,16 @@ def backtest(prices: pd.DataFrame, weights: pd.DataFrame, cost_bps: float = 10.0
     """Daily portfolio returns from target weights.
 
     weights[t] is decided with information up to the close of day t.
-    It is applied from day t+lag onward, so the first return it earns is t+lag -> t+lag+1.
+    The trade is filled at the close of day t+lag, so the first return it earns is
+    t+lag -> t+lag+1. lag=1 (default) is next-bar execution. lag=0 fills at the same
+    close the signal was computed on: optimistic, only for comparison.
     cost_bps is charged on turnover (sum of absolute weight changes).
     """
+    if lag < 0:
+        raise ValueError("lag must be >= 0 (a negative lag trades on the future)")
     prices = prices.sort_index()
     weights = weights.reindex(prices.index).ffill().fillna(0.0)
-    held = weights.shift(lag).fillna(0.0)
+    held = weights.shift(lag + 1).fillna(0.0)   # held[s] earns the return from s-1 to s
     asset_rets = prices.pct_change().fillna(0.0)
     gross = (held * asset_rets).sum(axis=1)
     turnover = held.diff().abs().sum(axis=1).fillna(held.abs().sum(axis=1))
@@ -95,15 +102,24 @@ def backtest(prices: pd.DataFrame, weights: pd.DataFrame, cost_bps: float = 10.0
 
 
 # --------------------------------------------------------------------------- stats
-def stats(rets: pd.Series) -> dict:
+def periods_per_year(index: pd.DatetimeIndex) -> int:
+    """365 if the data has weekend dates (crypto trades every day), else 252."""
+    if isinstance(index, pd.DatetimeIndex) and (index.dayofweek >= 5).mean() > 0.1:
+        return 365
+    return TRADING_DAYS
+
+
+def stats(rets: pd.Series, periods: int | None = None) -> dict:
     rets = rets.dropna()
     if len(rets) < 20:
         return {}
+    ppy = periods or periods_per_year(rets.index)
     equity = (1 + rets).cumprod()
-    years = len(rets) / TRADING_DAYS
+    years = len(rets) / ppy
     cagr = equity.iloc[-1] ** (1 / years) - 1 if equity.iloc[-1] > 0 else -1.0
-    vol = rets.std() * math.sqrt(TRADING_DAYS)
-    sharpe = rets.mean() / rets.std() * math.sqrt(TRADING_DAYS) if rets.std() > 0 else 0.0
+    vol = rets.std() * math.sqrt(ppy)
+    sharpe = rets.mean() / rets.std() * math.sqrt(ppy) if rets.std() > 0 else 0.0
+    active = rets[rets != 0]
     dd = equity / equity.cummax() - 1
     t_stat = sharpe * math.sqrt(years)
     return {
@@ -113,31 +129,37 @@ def stats(rets: pd.Series) -> dict:
         "Sharpe": round(sharpe, 2),
         "t-stat": round(t_stat, 2),
         "MaxDD %": round(100 * dd.min(), 2),
-        "Hit rate %": round(100 * (rets > 0).mean(), 1),
+        "Hit rate %": round(100 * (active > 0).mean(), 1) if len(active) else 0.0,  # flat days excluded
     }
 
 
 def report(result: pd.DataFrame, name: str = "strategy", benchmark: pd.Series | None = None,
-           holdout: float = 0.30) -> pd.DataFrame:
-    """Print full-sample and hold-out stats side by side."""
+           holdout: float = 0.30, notes: list[str] | None = None) -> pd.DataFrame:
+    """Print full-sample and hold-out stats side by side, plus any caveats in `notes`."""
     split = result.index[int(len(result) * (1 - holdout))]
+    ppy = periods_per_year(result.index)
+    h = int(holdout * 100)
     rows = {
-        f"{name} (net, full)": stats(result["net"]),
-        f"{name} (net, last {int(holdout*100)}%)": stats(result["net"].loc[split:]),
-        f"{name} (gross, full)": stats(result["gross"]),
+        f"{name} (net, full)": stats(result["net"], ppy),
+        f"{name} (net, last {h}%)": stats(result["net"].loc[split:], ppy),
+        f"{name} (gross, full)": stats(result["gross"], ppy),
+        f"{name} (gross, last {h}%)": stats(result["gross"].loc[split:], ppy),
     }
     if benchmark is not None:
         b = benchmark.reindex(result.index).fillna(0.0)
-        rows["benchmark (full)"] = stats(b)
-        rows[f"benchmark (last {int(holdout*100)}%)"] = stats(b.loc[split:])
+        rows["benchmark (full)"] = stats(b, ppy)
+        rows[f"benchmark (last {h}%)"] = stats(b.loc[split:], ppy)
     table = pd.DataFrame(rows).T
-    avg_turn = result["turnover"].mean() * TRADING_DAYS
+    avg_turn = result["turnover"].mean() * ppy
     pd.set_option("display.width", 160)
     print("\n" + "=" * 78)
     print(f" {name}   |   avg annual turnover: {avg_turn:.1f}x   |   hold-out starts {split.date()}")
     print("=" * 78)
     print(table.to_string())
     print("-" * 78)
+    for note in notes or []:
+        print(f" ⚠ {note}")
+    print(f" Annualised with {ppy} periods/year. Benchmark pays no costs; idle cash earns 0%.")
     print(" Sharpe needs roughly (2 / Sharpe)^2 years to be trusted. t-stat > 2 is the bare minimum.")
     print(" Ask Claude to stress-test this: https://github.com/RitOnchain/awesome-claude-trading/blob/main/backtesting/README.md")
     print(" More free quant tools: https://hft.md  ·  https://quants.md  ·  follow https://x.com/RitOnchain")

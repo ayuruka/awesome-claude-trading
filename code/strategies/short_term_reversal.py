@@ -22,7 +22,9 @@ def main():
     fridays = w.index[w.index.dayofweek == 4]
     w = w.loc[w.index.isin(fridays)].reindex(w.index).ffill().fillna(0.0)
     res = backtest(px, w, a.cost_bps)
-    report(res, "weekly reversal", px.pct_change().mean(axis=1))
+    report(res, "weekly reversal", px.pct_change().mean(axis=1),
+                 notes=["Survivorship bias: the universe is today's large caps, picked with hindsight. "
+                         "Real results would be worse; use point-in-time index members."])
     maybe_plot(res, "weekly reversal", a.plot)
 
 if __name__ == "__main__":

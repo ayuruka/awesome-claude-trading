@@ -36,7 +36,9 @@ def main():
     gross = 1 + beta.abs()
     w = pd.DataFrame({y_t: pos / gross, x_t: -pos * beta / gross}).fillna(0)
     res = backtest(px, w, a.cost_bps)
-    report(res, f"pairs {y_t}/{x_t}")
+    report(res, f"pairs {y_t}/{x_t}",
+                 notes=["Selection bias: this pair was picked because it is known to co-move. "
+                        "Choose pairs on past data only and test them out of sample."])
     maybe_plot(res, f"pairs {y_t} {x_t}", a.plot)
 
 if __name__ == "__main__":

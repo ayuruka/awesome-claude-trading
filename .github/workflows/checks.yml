@@ -15,11 +15,11 @@ jobs:
   scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install pandas numpy matplotlib
+      - run: pip install -r code/requirements.txt
       - name: Run every strategy offline
         run: |
           for f in code/strategies/*.py; do
@@ -27,11 +27,25 @@ jobs:
             python "$f" --synthetic
             echo "::endgroup::"
           done
+      - name: Check next-bar execution
+        working-directory: code
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          from qtlib import backtest
+          idx = pd.bdate_range("2020-01-01", periods=5)
+          px = pd.DataFrame({"A": [100, 100, 110, 99, 99]}, index=idx)   # +10% then -10%
+          w = pd.DataFrame({"A": [0, 1, 1, 1, 1]}, index=idx, dtype=float)
+          r = backtest(px, w, cost_bps=0)["gross"].reindex(idx, fill_value=0.0)
+          # signal at close of day 1 -> filled at close of day 2 -> first earns day 2 -> 3
+          assert r.iloc[2] == 0 and abs(r.iloc[3] + 0.10) < 1e-12, r
+          print("next-bar execution OK")
+          PY
 
   links:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check links
         uses: lycheeverse/lychee-action@v2
         with:

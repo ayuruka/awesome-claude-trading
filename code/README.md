@@ -59,7 +59,7 @@ Or let Claude Code do it: open the repo and type `/backtest <your idea in one se
 
 ## Limits (on purpose)
 
-This is a **teaching engine**: daily bars, close-to-close fills, a simple cost model, no slippage modelling by size, free Yahoo data with survivorship bias. For serious research move to the frameworks in [tools](../tools/README.md) and read [backtesting pitfalls](../backtesting/pitfalls.md).
+This is a **teaching engine**: daily bars, fills at the close of the bar *after* the signal (`lag=1`; try `lag=0` to see how much same-close fills flatter a result), a simple cost model, no slippage modelling by size, free Yahoo data with survivorship bias. For serious research move to the frameworks in [tools](../tools/README.md) and read [backtesting pitfalls](../backtesting/pitfalls.md).
 
 > [!TIP]
 > **Enjoying this?** I post a new free quant / Claude trading resource almost every day on 𝕏.  
