@@ -19,7 +19,9 @@ def main():
     vol = px.pct_change().rolling(a.window).std()
     w = rebalance_monthly(rank_long_only(-vol, 0.3))
     res = backtest(px, w, a.cost_bps)
-    report(res, "low volatility", px.pct_change().mean(axis=1))
+    report(res, "low volatility", px.pct_change().mean(axis=1),
+                 notes=["Survivorship bias: the universe is today's large caps, picked with hindsight. "
+                         "Real results would be worse; use point-in-time index members."])
     maybe_plot(res, "low volatility", a.plot, px.pct_change().mean(axis=1))
 
 if __name__ == "__main__":

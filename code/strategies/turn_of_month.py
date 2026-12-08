@@ -18,11 +18,15 @@ def main():
     idx = px.index
     ym = pd.Series(idx.year * 100 + idx.month, index=idx)
     day_no = ym.groupby(ym).cumcount() + 1                 # 1 = first trading day of month
-    days_in = ym.map(ym.value_counts())
-    # weight decided at close of day t is held from t+1 -> t+2. We want to OWN the
-    # returns earned on the last day of the month and days 1..N of the next month.
-    own_next = (day_no == days_in - 1) | (day_no == days_in) | (day_no < a.days_after)
-    w = pd.DataFrame({a.tickers[0]: own_next.astype(float)}, index=idx)
+    is_last = ym != ym.shift(-1)                           # last trading day of the month
+    is_last.iloc[-1] = False                               # data may end mid-month: unknown
+    # The days whose return (previous close -> this close) we want to OWN:
+    # the last trading day of a month and trading days 1..N of the next month.
+    earn = is_last | (day_no <= a.days_after)
+    # backtest(lag=1): a weight decided at close t is filled at close t+1 and first
+    # earns the return of day t+2. So decide 2 days ahead. This only uses the trading
+    # calendar (known in advance), never future prices.
+    w = pd.DataFrame({a.tickers[0]: earn.shift(-2, fill_value=False).astype(float)}, index=idx)
     res = backtest(px, w, a.cost_bps)
     report(res, "turn of month", px.iloc[:, 0].pct_change())
     maybe_plot(res, "turn of month", a.plot, px.iloc[:, 0].pct_change())

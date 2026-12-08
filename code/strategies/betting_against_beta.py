@@ -32,7 +32,9 @@ def main():
     w = rebalance_monthly(w)
     w[mkt] = 0.0
     res = backtest(px, w[px.columns], a.cost_bps)
-    report(res, "betting against beta", r[mkt])
+    report(res, "betting against beta", r[mkt],
+                 notes=["Survivorship bias: the universe is today's large caps, picked with hindsight. "
+                         "Real results would be worse; use point-in-time index members."])
     maybe_plot(res, "BAB", a.plot)
 
 if __name__ == "__main__":
